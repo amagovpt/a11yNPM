@@ -69,6 +69,8 @@ const RadarChart = forwardRef(function RadarChart(
     noValueText = "n/d",
     scaleLabel = defaultScaleLabel,
     formatValue = defaultFormatValue,
+    linkComponent,
+    onItemNavigate,
     className = "",
     ...rest
   },
@@ -161,6 +163,37 @@ const RadarChart = forwardRef(function RadarChart(
     .filter(Boolean)
     .join(" ");
 
+  // Table labels: a custom link component (e.g. React Router Link) or a plain <a>
+  const LinkComponent = linkComponent;
+  const renderTableLabel = (item) => {
+    if (!item.href) return item.label;
+    if (LinkComponent) {
+      return (
+        <LinkComponent to={item.href} href={item.href}>
+          {item.label}
+        </LinkComponent>
+      );
+    }
+    return <a href={item.href}>{item.label}</a>;
+  };
+
+  // SVG points are native <a>; onItemNavigate lets the app route client-side
+  const handlePointClick = (event, item) => {
+    if (!onItemNavigate || !item.href) return;
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    onItemNavigate(item, event);
+  };
+
   const table = (
     <table
       className={
@@ -182,10 +215,8 @@ const RadarChart = forwardRef(function RadarChart(
       </thead>
       <tbody>
         {items.map((item, i) => (
-          <tr key={`${item.label}-${i}`}>
-            <th scope="row">
-              {item.href ? <a href={item.href}>{item.label}</a> : item.label}
-            </th>
+          <tr key={item.key ?? `${item.label}-${i}`}>
+            <th scope="row">{renderTableLabel(item)}</th>
             <td>{display(item.value)}</td>
           </tr>
         ))}
@@ -304,7 +335,7 @@ const RadarChart = forwardRef(function RadarChart(
                       Math.abs(sin) < 0.1 ? "middle" : sin > 0 ? "hanging" : "auto";
                     return (
                       <text
-                        key={`label-${i}`}
+                        key={item.key ?? `label-${i}`}
                         x={CX + (RADIUS + LABEL_GAP) * cos}
                         y={CY + (RADIUS + LABEL_GAP) * sin}
                         textAnchor={anchor}
@@ -350,11 +381,16 @@ const RadarChart = forwardRef(function RadarChart(
                     </>
                   );
                   return item.href ? (
-                    <a key={`point-${i}`} href={item.href} {...common}>
+                    <a
+                      key={item.key ?? `point-${i}`}
+                      href={item.href}
+                      onClick={(e) => handlePointClick(e, item)}
+                      {...common}
+                    >
                       {content}
                     </a>
                   ) : (
-                    <g key={`point-${i}`} role="img" {...common}>
+                    <g key={item.key ?? `point-${i}`} role="img" {...common}>
                       {content}
                     </g>
                   );
@@ -388,9 +424,10 @@ const RadarChart = forwardRef(function RadarChart(
 });
 
 RadarChart.propTypes = {
-  /** Items, one per axis: `label` (full text), `value` (number) and optional `href` */
+  /** Items, one per axis: optional stable `key`, `label` (full text), `value` (number) and optional `href` */
   data: PropTypes.arrayOf(
     PropTypes.shape({
+      key: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
       label: PropTypes.string.isRequired,
       value: PropTypes.number,
       href: PropTypes.string,
@@ -428,6 +465,19 @@ RadarChart.propTypes = {
   scaleLabel: PropTypes.func,
   /** Formats a value for tooltip, accessible name and table: (value) => string */
   formatValue: PropTypes.func,
+  /**
+   * Component used for links in the alternative table (e.g. React Router `Link`).
+   * Receives `to` and `href` (both the item's href) and `children`.
+   * Default: a native <a href>.
+   */
+  linkComponent: PropTypes.elementType,
+  /**
+   * Called on a plain left click on a point with href: (item, event) => void.
+   * When set, the default navigation is prevented so the app can route
+   * client-side (e.g. React Router `navigate(item.href)`). Modified clicks
+   * (Ctrl, Shift, middle button) keep the native behaviour.
+   */
+  onItemNavigate: PropTypes.func,
   /** Extra class names for the root <figure> */
   className: PropTypes.string,
 };

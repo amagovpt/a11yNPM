@@ -1,5 +1,5 @@
 import React from "react";
-import { expect, userEvent, within, waitFor } from "@storybook/test";
+import { expect, fn, userEvent, within, waitFor } from "@storybook/test";
 import { RadarChart } from "./index";
 
 export default {
@@ -209,5 +209,41 @@ export const TemaEscuro = {
     await expect(figure).toHaveClass("dark");
     await userEvent.tab();
     await expect(canvas.getByRole("link", { name: "Administração Central: 7,4" })).toHaveFocus();
+  },
+};
+
+// Stand-in for React Router's Link: receives `to`, renders an <a>
+const RouterLink = ({ to, children }) => (
+  <a href={to} data-router-link="true">
+    {children}
+  </a>
+);
+
+/** App integration: stable keys, custom link component and client-side navigation. */
+export const ComRouterLink = {
+  name: "Com linkComponent e onItemNavigate",
+  args: {
+    ...common,
+    title: "Nota média por sítio web",
+    labelHeader: "Sítio web",
+    showTable: true,
+    linkComponent: RouterLink,
+    onItemNavigate: fn(),
+    data: [
+      { key: 11, label: "agenda.exemplo.pt", value: 4.3, href: "/directories/3/websites/11" },
+      { key: 12, label: "dados.exemplo.gov.pt", value: 7.0, href: "/directories/3/websites/12" },
+      { key: 13, label: "portal.exemplo.gov.pt", value: 8.4, href: "/directories/3/websites/13" },
+    ],
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const tableLink = canvas.getByRole("link", { name: "agenda.exemplo.pt" });
+    await expect(tableLink).toHaveAttribute("data-router-link", "true");
+    await expect(tableLink).toHaveAttribute("href", "/directories/3/websites/11");
+
+    const point = canvas.getByRole("link", { name: "dados.exemplo.gov.pt: 7,0" });
+    await userEvent.click(point);
+    await expect(args.onItemNavigate).toHaveBeenCalledTimes(1);
+    await expect(args.onItemNavigate.mock.calls[0][0]).toMatchObject({ key: 12, href: "/directories/3/websites/12" });
   },
 };
