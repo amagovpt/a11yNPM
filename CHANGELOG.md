@@ -1,5 +1,17 @@
 # @a12e/accessmonitor-ds
 
+## 1.3.2
+
+### Patch Changes
+
+- 32d0cbf: Footer: adiciona o logo da República Portuguesa ao lado do logo da ARTE, embebido no bundle. No tema escuro o logo é apresentado sobre fundo claro para manter a legibilidade.
+
+## 1.3.1
+
+### Patch Changes
+
+- e68051c: Footer: the ARTE logos (colour and white) are now embedded in the bundle, so the footer shows the logo as soon as the package is installed, without copying files into the app's `public/img`. The `logoSrc` and `logoDarkSrc` props still override the images.
+
 ## 1.3.0
 
 ### Minor Changes
