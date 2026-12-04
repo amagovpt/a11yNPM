@@ -1,0 +1,250 @@
+/*
+ * RadarChart
+ * Contrast (checked against the surface colour):
+ *   light, surface #FFFFFF: text #333333 12.6:1, scale #5C5C5C 6.7:1,
+ *     grid #858585 3.69:1, series #333399 10.12:1, focus #333399 10.12:1
+ *   dark, surface #2D3241: text #FFFFFF 12.77:1, scale #D6D6D6 8.79:1,
+ *     grid #939393 4.16:1, series #B6DCF6 8.85:1, focus #FAD763 9.10:1
+ *   (on #21242C every dark value is higher)
+ * Override --radar-chart-surface when the chart sits on another background.
+ */
+.ama.radar-chart {
+  --radar-chart-surface: var(--ama-color-background-white, #ffffff);
+  --radar-chart-text: var(--ama-color-text-gray, #333333);
+  --radar-chart-scale: var(--ama-color-grey-600, #5c5c5c);
+  --radar-chart-grid: var(--ama-color-grey-400, #858585);
+  --radar-chart-series: var(--ama-color-brand-primary, #333399);
+  --radar-chart-series-fill: rgba(51, 51, 153, 0.15);
+  --radar-chart-focus: var(--ama-color-brand-primary, #333399);
+  --radar-chart-tooltip-bg: var(--ama-color-grey-800, #1f1f1f);
+  --radar-chart-tooltip-text: #ffffff;
+
+  width: 100%;
+  margin: 0;
+  font-family: var(--font-lato, "Lato", sans-serif);
+  font-size: 0.875rem;
+  color: var(--radar-chart-text);
+}
+
+.ama.radar-chart.dark {
+  --radar-chart-surface: var(--ama-color-background-dark-lighter, #2d3241);
+  --radar-chart-text: #ffffff;
+  --radar-chart-scale: var(--ama-color-grey-50, #d6d6d6);
+  --radar-chart-grid: var(--ama-color-grey-300, #939393);
+  --radar-chart-series: var(--ama-color-text-blue, #b6dcf6);
+  --radar-chart-series-fill: rgba(182, 220, 246, 0.2);
+  --radar-chart-focus: var(--ama-color-yellow-300, #fad763);
+  --radar-chart-tooltip-bg: #ffffff;
+  --radar-chart-tooltip-text: var(--ama-color-grey-800, #1f1f1f);
+}
+
+.ama.radar-chart .radar-chart__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ama.radar-chart .radar-chart__title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--radar-chart-text);
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.ama.radar-chart .radar-chart__empty {
+  color: var(--radar-chart-text);
+  margin: 8px 0;
+  text-align: center;
+}
+
+/* Legend */
+.ama.radar-chart .radar-chart__legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ama.radar-chart .radar-chart__legend-swatch {
+  display: inline-block;
+  width: 32px;
+  height: 12px;
+  border: 2px solid var(--radar-chart-series);
+  background-color: var(--radar-chart-series-fill);
+}
+
+.ama.radar-chart .radar-chart__legend-text {
+  color: var(--radar-chart-text);
+}
+
+/* Canvas */
+.ama.radar-chart .radar-chart__canvas {
+  position: relative;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.ama.radar-chart .radar-chart__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.ama.radar-chart .radar-chart__grid circle,
+.ama.radar-chart .radar-chart__grid line {
+  fill: none;
+  stroke: var(--radar-chart-grid);
+  stroke-width: 1;
+}
+
+.ama.radar-chart .radar-chart__area {
+  fill: var(--radar-chart-series-fill);
+  stroke: var(--radar-chart-series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.ama.radar-chart .radar-chart__scale line {
+  stroke: var(--radar-chart-scale);
+  stroke-width: 1.5;
+}
+
+.ama.radar-chart .radar-chart__scale text {
+  fill: var(--radar-chart-scale);
+  font-size: 11px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--radar-chart-surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.ama.radar-chart .radar-chart__labels text {
+  fill: var(--radar-chart-text);
+  font-size: 12px;
+}
+
+/* Points */
+.ama.radar-chart .radar-chart__point {
+  cursor: default;
+  outline: none;
+}
+
+.ama.radar-chart a.radar-chart__point {
+  cursor: pointer;
+}
+
+.ama.radar-chart .radar-chart__hit {
+  fill: transparent;
+}
+
+.ama.radar-chart .radar-chart__dot {
+  fill: var(--radar-chart-series);
+  stroke: var(--radar-chart-surface);
+  stroke-width: 1.5;
+}
+
+.ama.radar-chart .radar-chart__focus-ring {
+  fill: none;
+  stroke: var(--radar-chart-focus);
+  stroke-width: 3;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.ama.radar-chart .radar-chart__point:focus-visible .radar-chart__focus-ring {
+  opacity: 1;
+}
+
+.ama.radar-chart .radar-chart__point:hover .radar-chart__dot {
+  stroke: var(--radar-chart-series);
+  stroke-width: 3;
+}
+
+/* Tooltip */
+.ama.radar-chart .radar-chart__tooltip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 14px));
+  background-color: var(--radar-chart-tooltip-bg);
+  color: var(--radar-chart-tooltip-text);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  padding: 6px 10px;
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  min-width: 120px;
+  max-width: 280px;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.ama.radar-chart .radar-chart__tooltip-value {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+/* Alternative table (visible when showTable or fewer than 3 items) */
+.ama.radar-chart .radar-chart__table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  color: var(--radar-chart-text);
+}
+
+.ama.radar-chart .radar-chart__table caption {
+  caption-side: top;
+  color: var(--radar-chart-text);
+  padding: 4px 0;
+}
+
+.ama.radar-chart .radar-chart__table th,
+.ama.radar-chart .radar-chart__table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--radar-chart-grid);
+  text-align: left;
+  font-weight: 400;
+}
+
+/* theme.css forces body a { color: brand-primary !important }; keep links readable in dark */
+.ama.radar-chart.dark .radar-chart__table a {
+  color: var(--radar-chart-series) !important;
+}
+
+.ama.radar-chart .radar-chart__table thead th {
+  font-weight: 700;
+}
+
+.ama.radar-chart .radar-chart__table td,
+.ama.radar-chart .radar-chart__table thead th:last-child {
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ama.radar-chart .radar-chart__focus-ring {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ama.radar-chart .radar-chart__focus-ring {
+    stroke: Highlight;
+  }
+  .ama.radar-chart .radar-chart__dot,
+  .ama.radar-chart .radar-chart__area {
+    stroke: CanvasText;
+  }
+}
