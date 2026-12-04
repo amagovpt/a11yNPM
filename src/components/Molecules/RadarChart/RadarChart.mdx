@@ -1,0 +1,60 @@
+import { Meta, Canvas, Controls } from "@storybook/blocks";
+import * as RadarChartStories from "./RadarChart.stories";
+
+<Meta of={RadarChartStories} name="Guia" />
+
+# RadarChart
+
+Gráfico radar acessível com a escala AccessMonitor fixa no raio. O centro corresponde a `min` (1) e o anel exterior a `max` (10), com uma marca e um anel concêntrico por cada `stepSize`, sejam quais forem os dados. Cada eixo é um item de `data` e o ponto sobre esse eixo é a nota média do item.
+
+<Canvas of={RadarChartStories.Diretorias} />
+
+## Quando usar
+
+Para comparar a nota média de um conjunto de itens do mesmo nível, sempre na escala de 1 a 10:
+
+- nível global: um eixo por diretoria;
+- nível de diretoria: um eixo por sítio web;
+- nível de sítio web: um eixo por página.
+
+## Quando não usar
+
+Para valores que não estejam numa escala comum, para séries temporais (use um gráfico de linhas) ou quando a ordem exata dos valores importa mais do que o perfil geral. Neste último caso, `HtmlHorizontalBar` lê-se melhor.
+
+## Exemplo
+
+```jsx
+import { RadarChart } from "@a12e/accessmonitor-ds";
+
+<RadarChart
+  title={t("radar.title")}
+  datasetLabel={t("radar.dataset")}
+  labelHeader={t("radar.directory")}
+  valueHeader={t("radar.score")}
+  emptyText={t("radar.empty")}
+  keyboardHint={t("radar.keyboardHint")}
+  scaleLabel={(min, max) => t("radar.scale", { min, max })}
+  formatValue={(v) => v.toLocaleString(i18n.language, { maximumFractionDigits: 1 })}
+  darkTheme={theme}
+  data={directories.map((d) => ({ label: d.name, value: d.score, href: `/directories/${d.id}` }))}
+/>
+```
+
+<Controls of={RadarChartStories.Diretorias} />
+
+## Comportamento
+
+- Etiquetas de eixo com mais de `labelMaxLength` caracteres são encurtadas com reticências. O texto completo aparece no tooltip e na tabela.
+- Acima de `maxVisibleLabels` itens (12 por omissão), o gráfico deixa de desenhar etiquetas e raios por eixo. Os nomes ficam só no tooltip e na tabela.
+- Com menos de 3 itens não há polígono possível. O componente mostra `emptyText` e a tabela visível. Sem dados, mostra só `emptyText`, sem tabela vazia.
+- Valores fora de `[min, max]` são desenhados no limite da escala; a tabela mostra o valor real. Valores que não são números aparecem como `noValueText` e são desenhados no centro.
+- Um item com `href` torna o ponto e a célula da tabela em ligações.
+
+## Acessibilidade
+
+- `figure` com `figcaption`; a legenda (`title`) dá nome à figura e ao grupo SVG.
+- Tabela alternativa com `caption` (título e descrição da escala), cabeçalhos de coluna e de linha. Está visualmente escondida por omissão; `showTable` mostra-a.
+- Os pontos formam uma única paragem de Tab (roving tabindex). Setas esquerda e direita (ou cima e baixo) mudam de ponto, `Home` e `End` vão ao primeiro e ao último, `Escape` fecha o tooltip. `keyboardHint` descreve isto ao leitor de ecrã.
+- Cada ponto tem nome acessível `etiqueta: valor`, alvo de 24x24 px e anel de foco visível.
+- Contraste medido com os tokens do tema: grelha 3.69:1 e série 10.12:1 sobre branco; grelha 4.16:1, série 8.85:1 e foco 9.10:1 sobre `#2D3241`. Texto acima de 4.5:1 nos dois temas. Se o gráfico estiver sobre outra cor, defina `--radar-chart-surface` no elemento pai.
+- Todo o texto chega por props, para tradução nas aplicações.
