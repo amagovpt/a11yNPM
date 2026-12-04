@@ -18,6 +18,7 @@ export default {
   },
   argTypes: {
     darkTheme: { control: { type: "select" }, options: ["light", "dark"] },
+    tableMode: { control: { type: "select" }, options: [undefined, "sr-only", "visible", "collapsible"] },
   },
 };
 
@@ -36,8 +37,10 @@ const directories = [
 const pages = Array.from({ length: 100 }, (_, i) => {
   const value = 1 + ((i * 37 + 11) % 90) / 10;
   return {
+    key: i + 1,
     label: `https://www.exemplo.gov.pt/servicos/categoria-${Math.floor(i / 10) + 1}/pagina-${i + 1}`,
     value: Math.round(value * 10) / 10,
+    href: `#pagina-${i + 1}`,
   };
 });
 
@@ -50,19 +53,34 @@ const common = {
   datasetLabel: "Nota média (escala AccessMonitor)",
   emptyText: "São precisos pelo menos 3 itens para desenhar o gráfico radar.",
   keyboardHint: "Use as setas para percorrer os pontos do gráfico.",
+  showTableLabel: "Mostrar tabela de dados",
+  hideTableLabel: "Esconder tabela de dados",
   scaleLabel: (min, max) => `Escala AccessMonitor de ${min} a ${max}`,
   formatValue: (v) => v.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
   maxVisibleLabels: 12,
   darkTheme: "light",
 };
 
-/** Global level: one axis per directory. */
+const tooltipOf = (canvasElement) => canvasElement.querySelector('[role="tooltip"]');
+
+// A focusable element after the chart, to check where Tab goes next
+const withNextButton = (Story) => (
+  <div>
+    <Story />
+    <button type="button" data-testid="after-chart">
+      Elemento seguinte
+    </button>
+  </div>
+);
+
+/** Global level: one axis per directory. Table visually hidden (default up to maxVisibleLabels). */
 export const Diretorias = {
   args: {
     ...common,
     title: "Nota média por diretoria",
     data: directories,
   },
+  decorators: [withNextButton],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const figure = canvas.getByRole("figure", { name: "Nota média por diretoria" });
@@ -72,17 +90,26 @@ export const Diretorias = {
     await expect(tickLabels).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
     await expect(figure.querySelectorAll(".radar-chart__grid circle")).toHaveLength(9);
 
-    // Long label is shortened in the chart and kept whole in the table
+    // The title names the figure only, not the SVG group as well
+    const svg = figure.querySelector("svg");
+    await expect(svg).not.toHaveAttribute("aria-labelledby");
+    await expect(svg).not.toHaveAttribute("aria-label");
+
+    // Long label is shortened in the chart and kept whole in the hidden table
     const axisLabels = [...figure.querySelectorAll(".radar-chart__labels text")].map((t) => t.textContent);
     await expect(axisLabels).toHaveLength(8);
     await expect(axisLabels).toContain("Empresas Públicas…");
-    await expect(canvas.getByRole("link", { name: "Empresas Públicas e Entidades Reguladoras" })).toBeInTheDocument();
+    const tableLink = canvas.getByRole("link", { name: "Empresas Públicas e Entidades Reguladoras" });
+    await expect(tableLink).toHaveAttribute("tabindex", "-1");
+    await expect(canvas.queryByRole("button", { name: common.showTableLabel })).toBeNull();
 
     // Keyboard: one Tab stop, arrows move between points, tooltip follows focus
     const first = canvas.getByRole("link", { name: "Administração Central: 7,4" });
     first.focus();
     await expect(first).toHaveFocus();
-    await expect(await canvas.findByRole("tooltip")).toHaveTextContent("Administração Central7,4");
+    await expect(first).not.toHaveAttribute("aria-describedby");
+    await waitFor(() => expect(tooltipOf(canvasElement)).toHaveTextContent("Administração Central7,4"));
+    await expect(tooltipOf(canvasElement)).toHaveAttribute("aria-hidden", "true");
 
     await userEvent.keyboard("{ArrowRight}");
     const second = canvas.getByRole("link", { name: "Autarquias Locais: 5,9" });
@@ -97,45 +124,162 @@ export const Diretorias = {
 
     // Escape dismisses the tooltip without moving focus
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(canvas.queryByRole("tooltip")).toBeNull());
+    await waitFor(() => expect(tooltipOf(canvasElement)).toBeNull());
     await expect(first).toHaveFocus();
+
+    // WCAG 2.4.3: Tab leaves the chart straight to the next element
+    await userEvent.tab();
+    await expect(canvas.getByTestId("after-chart")).toHaveFocus();
   },
 };
 
-/** Website level: 100 pages. Axis labels are hidden (above maxVisibleLabels). */
+/** Tooltip opened by hover can be hovered itself and is dismissed with Escape (WCAG 1.4.13). */
+export const TooltipPairavel = {
+  name: "Tooltip pairável",
+  args: {
+    ...common,
+    title: "Nota média por diretoria",
+    data: directories,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const point = canvas.getByRole("link", { name: "Saúde: 8,1" });
+
+    await userEvent.hover(point);
+    await waitFor(() => expect(tooltipOf(canvasElement)).toHaveTextContent("Saúde8,1"));
+
+    // Leaving the point for the tooltip keeps it open
+    await userEvent.unhover(point);
+    await userEvent.hover(tooltipOf(canvasElement));
+    await new Promise((r) => setTimeout(r, 300));
+    await expect(tooltipOf(canvasElement)).not.toBeNull();
+
+    // Escape closes it, even without keyboard focus on the point
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(tooltipOf(canvasElement)).toBeNull());
+
+    // Leaving both the point and the tooltip closes it
+    await userEvent.hover(point);
+    await waitFor(() => expect(tooltipOf(canvasElement)).not.toBeNull());
+    await userEvent.unhover(point);
+    await waitFor(() => expect(tooltipOf(canvasElement)).toBeNull());
+  },
+};
+
+/** Website level: 100 pages. Axis labels hidden and data table collapsible (automatic above maxVisibleLabels). */
 export const CemPaginas = {
-  name: "100 páginas",
+  name: "100 páginas (tabela recolhível)",
   args: {
     ...common,
     title: "Nota média por página",
     labelHeader: "Página",
     data: pages,
   },
+  decorators: [withNextButton],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const figure = canvas.getByRole("figure", { name: "Nota média por página" });
     await expect(figure.querySelector(".radar-chart__labels")).toBeNull();
     await expect(figure.querySelectorAll(".radar-chart__point")).toHaveLength(100);
     await expect(figure.querySelectorAll('.radar-chart__point[tabindex="0"]')).toHaveLength(1);
-    await expect(within(figure).getAllByRole("row")).toHaveLength(101);
+
+    // Collapsed: no table, no table links in the Tab order
+    const toggle = canvas.getByRole("button", { name: common.showTableLabel });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const tableId = toggle.getAttribute("aria-controls");
+    await expect(canvasElement.querySelector(`[id="${tableId}"]`)).not.toBeVisible();
+    await expect(canvas.queryByRole("table")).toBeNull();
 
     const last = pages[99];
-    const first = canvas.getByRole("img", { name: `${pages[0].label}: ${common.formatValue(pages[0].value)}` });
+    const first = canvas.getByRole("link", { name: `${pages[0].label}: ${common.formatValue(pages[0].value)}` });
     first.focus();
     await userEvent.keyboard("{ArrowLeft}");
-    await expect(canvas.getByRole("img", { name: `${last.label}: ${common.formatValue(last.value)}` })).toHaveFocus();
-    await expect(await canvas.findByRole("tooltip")).toHaveTextContent(last.label);
+    await expect(canvas.getByRole("link", { name: `${last.label}: ${common.formatValue(last.value)}` })).toHaveFocus();
+    await waitFor(() => expect(tooltipOf(canvasElement)).toHaveTextContent(last.label));
+
+    // Tab: point -> disclosure button -> next element
+    await userEvent.tab();
+    await expect(toggle).toHaveFocus();
+    await userEvent.tab();
+    await expect(canvas.getByTestId("after-chart")).toHaveFocus();
+
+    // Expand with the keyboard: the table and its links become available
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toHaveTextContent(common.hideTableLabel);
+    const table = canvas.getByRole("table");
+    await expect(table).toBeVisible();
+    await expect(within(table).getAllByRole("row")).toHaveLength(101);
+    await userEvent.tab();
+    await expect(within(table).getByRole("link", { name: pages[0].label })).toHaveFocus();
+
+    // Collapse again
+    toggle.focus();
+    await userEvent.keyboard(" ");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(canvas.queryByRole("table")).toBeNull();
   },
 };
 
-/** Directory level, websites as axes, with the table shown visibly. */
+/** 320 px wide container (equivalent to 400% zoom): no horizontal scroll, 24 px targets. */
+export const Largura320 = {
+  name: "Largura de 320 px",
+  args: {
+    ...common,
+    title: "Nota média por diretoria",
+    data: directories,
+  },
+  decorators: [
+    (Story) => (
+      <div style={{ width: 320, maxWidth: "100%" }} data-testid="frame-320">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const frame = canvas.getByTestId("frame-320");
+    // WCAG 1.4.10: nothing wider than the 320 px container (hidden table included)
+    await expect(frame.scrollWidth).toBeLessThanOrEqual(320);
+
+    // WCAG 2.5.8: hit area keeps at least 24x24 CSS px when the SVG shrinks
+    await waitFor(() => {
+      const hit = frame.querySelector(".radar-chart__hit").getBoundingClientRect();
+      expect(hit.width).toBeGreaterThanOrEqual(23.9);
+      expect(hit.height).toBeGreaterThanOrEqual(23.9);
+    });
+  },
+};
+
+/** 100 pages in 320 px with the table expanded: long URLs wrap instead of scrolling. */
+export const CemPaginas320 = {
+  name: "100 páginas a 320 px (tabela aberta)",
+  args: {
+    ...common,
+    title: "Nota média por página",
+    labelHeader: "Página",
+    data: pages,
+    defaultTableExpanded: true,
+  },
+  decorators: Largura320.decorators,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const frame = canvas.getByTestId("frame-320");
+    await expect(canvas.getByRole("button", { name: common.hideTableLabel })).toHaveAttribute("aria-expanded", "true");
+    await expect(canvas.getByRole("table")).toBeVisible();
+    await expect(frame.scrollWidth).toBeLessThanOrEqual(320);
+  },
+};
+
+/** Directory level, websites as axes, with the table always shown. */
 export const ComTabelaVisivel = {
   name: "Com tabela visível",
   args: {
     ...common,
     title: "Nota média por sítio web",
     labelHeader: "Sítio web",
-    showTable: true,
+    tableMode: "visible",
     data: [
       { label: "portal.exemplo.gov.pt", value: 8.4 },
       { label: "servicos.exemplo.pt", value: 6.1 },
@@ -143,6 +287,11 @@ export const ComTabelaVisivel = {
       { label: "transparencia.exemplo.gov.pt", value: 9.8 },
       { label: "dados.exemplo.gov.pt", value: 7.0 },
     ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("table")).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
   },
 };
 
@@ -183,7 +332,7 @@ export const SemDados = {
   },
 };
 
-/** Dark theme on the ARTE dark surface. */
+/** Dark theme on the ARTE dark surface (legacy showTable prop, same as tableMode="visible"). */
 export const TemaEscuro = {
   name: "Tema escuro",
   args: {
@@ -207,27 +356,34 @@ export const TemaEscuro = {
     const canvas = within(canvasElement);
     const figure = canvas.getByRole("figure", { name: "Nota média por diretoria" });
     await expect(figure).toHaveClass("dark");
+    await expect(canvas.getByRole("table")).toBeVisible();
     await userEvent.tab();
     await expect(canvas.getByRole("link", { name: "Administração Central: 7,4" })).toHaveFocus();
+    // Visible table: its links are in the Tab order
+    await userEvent.tab();
+    await expect(canvas.getByRole("link", { name: "Administração Central" })).toHaveFocus();
   },
 };
 
-// Stand-in for React Router's Link: receives `to`, renders an <a>
-const RouterLink = ({ to, children }) => (
-  <a href={to} data-router-link="true">
+// Stand-in for React Router's Link inside a router with basename "/ams":
+// receives `to` and builds its own href, like the real Link
+const RouterLink = ({ to, href: _ignored, children, ...rest }) => (
+  <a href={`/ams${to}`} data-router-link="true" data-to={to} {...rest}>
     {children}
   </a>
 );
 
-/** App integration: stable keys, custom link component and client-side navigation. */
+/** App integration: stable keys, custom link component, router basename and client-side navigation. */
 export const ComRouterLink = {
-  name: "Com linkComponent e onItemNavigate",
+  name: "Com linkComponent, resolveHref e onItemNavigate",
   args: {
     ...common,
-    title: "Nota média por sítio web",
+    title: "Nota média por sítio web (escala de 1 a 10)",
+    scaleLabel: null,
     labelHeader: "Sítio web",
-    showTable: true,
+    tableMode: "visible",
     linkComponent: RouterLink,
+    resolveHref: (item) => `/ams${item.href}`,
     onItemNavigate: fn(),
     data: [
       { key: 11, label: "agenda.exemplo.pt", value: 4.3, href: "/directories/3/websites/11" },
@@ -237,11 +393,18 @@ export const ComRouterLink = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
+
+    // scaleLabel={null}: the caption is the title only
+    await expect(canvasElement.querySelector("caption")).toHaveTextContent(/^Nota média por sítio web \(escala de 1 a 10\)$/);
+
     const tableLink = canvas.getByRole("link", { name: "agenda.exemplo.pt" });
     await expect(tableLink).toHaveAttribute("data-router-link", "true");
-    await expect(tableLink).toHaveAttribute("href", "/directories/3/websites/11");
+    await expect(tableLink).toHaveAttribute("data-to", "/directories/3/websites/11");
+    await expect(tableLink).toHaveAttribute("href", "/ams/directories/3/websites/11");
 
+    // Points are native <a>: resolveHref gives them the full path
     const point = canvas.getByRole("link", { name: "dados.exemplo.gov.pt: 7,0" });
+    await expect(point).toHaveAttribute("href", "/ams/directories/3/websites/12");
     await userEvent.click(point);
     await expect(args.onItemNavigate).toHaveBeenCalledTimes(1);
     await expect(args.onItemNavigate.mock.calls[0][0]).toMatchObject({ key: 12, href: "/directories/3/websites/12" });

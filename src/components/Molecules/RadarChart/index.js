@@ -15,6 +15,9 @@ import "./styles.css";
 /** Minimum number of items needed to draw a polygon. */
 export const RADAR_MIN_ITEMS = 3;
 
+/** Accepted values of `tableMode`. */
+export const RADAR_TABLE_MODES = ["sr-only", "visible", "collapsible"];
+
 /* Fixed SVG geometry (viewBox units). The SVG scales to its container width. */
 const RADIUS = 160;
 const LABEL_GAP = 14;
@@ -24,6 +27,18 @@ const WIDTH = 2 * (RADIUS + H_MARGIN);
 const HEIGHT = 2 * (RADIUS + V_MARGIN);
 const CX = WIDTH / 2;
 const CY = HEIGHT / 2;
+
+/* Point sizes in CSS px, kept whatever the rendered width of the SVG. */
+const HIT_RADIUS_PX = 12; // 24x24 CSS px target (WCAG 2.5.8)
+const RING_RADIUS_PX = 8;
+const DOT_RADIUS_PX = 4;
+/* Floor in viewBox units: points never get smaller than at full width. */
+const HIT_RADIUS_MIN = 12;
+const RING_RADIUS_MIN = 9;
+const DOT_RADIUS_MIN = 5;
+/* Delay before hiding the tooltip when the pointer leaves a point, so the
+   pointer can reach the tooltip (WCAG 1.4.13, hoverable). */
+const TOOLTIP_HIDE_DELAY = 150;
 
 const truncate = (text, maxLength) => {
   const value = String(text ?? "");
@@ -36,6 +51,33 @@ const isValid = (v) => typeof v === "number" && Number.isFinite(v);
 const defaultFormatValue = (value) => String(value);
 const defaultScaleLabel = (min, max) => `Escala de ${min} a ${max}`;
 
+/* Effective table mode: an explicit tableMode wins, then showTable, then
+   "collapsible" above maxVisibleLabels items, otherwise "sr-only". */
+const resolveTableMode = (tableMode, showTable, count, maxVisibleLabels) => {
+  if (RADAR_TABLE_MODES.includes(tableMode)) return tableMode;
+  if (showTable) return "visible";
+  return count > maxVisibleLabels ? "collapsible" : "sr-only";
+};
+
+/* viewBox units per CSS px of the rendered SVG (1 when it is 560 px wide). */
+const useViewBoxScale = (svgRef, enabled) => {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const node = svgRef.current;
+    if (!enabled || !node) return undefined;
+    const update = () => {
+      const width = node.getBoundingClientRect().width;
+      if (width > 0) setScale(WIDTH / width);
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [svgRef, enabled]);
+  return scale;
+};
+
 /**
  * RadarChart: accessible radar (spider) chart with a fixed radial scale.
  *
@@ -44,10 +86,13 @@ const defaultScaleLabel = (min, max) => `Escala de ${min} a ${max}`;
  * is one item of `data`; its value is plotted on that axis.
  *
  * Accessibility:
- * - <figure> + <figcaption>, plus an alternative <table> (visually hidden by default)
+ * - <figure> + <figcaption>, plus an alternative <table> that is visually
+ *   hidden, visible, or collapsible behind a disclosure button (`tableMode`)
+ * - Links of a visually hidden table stay out of the Tab order (WCAG 2.4.3)
  * - Points are reachable with Tab (one stop, roving tabindex) and arrow keys,
  *   show a tooltip on focus and hover, and have a visible focus ring
- * - Escape dismisses the tooltip (WCAG 1.4.13)
+ * - Point targets are at least 24x24 CSS px at any width (WCAG 2.5.8)
+ * - The tooltip can be hovered and is dismissed with Escape (WCAG 1.4.13)
  * - Decorative SVG parts are aria-hidden; text comes from props (i18n)
  */
 const RadarChart = forwardRef(function RadarChart(
@@ -65,12 +110,17 @@ const RadarChart = forwardRef(function RadarChart(
     maxVisibleLabels = 12,
     labelMaxLength = 18,
     showTable = false,
+    tableMode,
+    showTableLabel = "Mostrar tabela de dados",
+    hideTableLabel = "Esconder tabela de dados",
+    defaultTableExpanded = false,
     keyboardHint = "Use as setas para percorrer os pontos do gráfico.",
     noValueText = "n/d",
     scaleLabel = defaultScaleLabel,
     formatValue = defaultFormatValue,
     linkComponent,
     onItemNavigate,
+    resolveHref,
     className = "",
     ...rest
   },
@@ -80,6 +130,8 @@ const RadarChart = forwardRef(function RadarChart(
   const id = useId();
   const titleId = `${id}-title`;
   const hintId = `${id}-hint`;
+  const tableId = `${id}-table`;
+  const tooltipId = `${id}-tooltip`;
   const captionText = title || datasetLabel;
 
   const items = useMemo(() => (Array.isArray(data) ? data : []), [data]);
@@ -89,7 +141,20 @@ const RadarChart = forwardRef(function RadarChart(
 
   const [activeIndex, setActiveIndex] = useState(null);
   const [focusIndex, setFocusIndex] = useState(0);
+  const [tableExpanded, setTableExpanded] = useState(defaultTableExpanded);
   const pointRefs = useRef([]);
+  const svgRef = useRef(null);
+  const hideTimer = useRef(null);
+
+  // Fewer than 3 items: the table replaces the chart, so it is always visible
+  const mode = canDraw
+    ? resolveTableMode(tableMode, showTable, count, maxVisibleLabels)
+    : "visible";
+
+  const vbScale = useViewBoxScale(svgRef, canDraw);
+  const hitR = Math.max(HIT_RADIUS_MIN, HIT_RADIUS_PX * vbScale);
+  const ringR = Math.max(RING_RADIUS_MIN, RING_RADIUS_PX * vbScale);
+  const dotR = Math.max(DOT_RADIUS_MIN, DOT_RADIUS_PX * vbScale);
 
   // Keep the roving tab stop inside the data range when data changes
   useEffect(() => {
@@ -122,8 +187,52 @@ const RadarChart = forwardRef(function RadarChart(
     [items, count, rScale, min]
   );
 
-  const showTooltip = useCallback((i) => setActiveIndex(i), []);
-  const hideTooltip = useCallback(() => setActiveIndex(null), []);
+  const cancelHide = useCallback(() => {
+    if (hideTimer.current) {
+      clearTimeout(hideTimer.current);
+      hideTimer.current = null;
+    }
+  }, []);
+
+  const showTooltip = useCallback(
+    (i) => {
+      cancelHide();
+      setActiveIndex(i);
+    },
+    [cancelHide]
+  );
+
+  const hideTooltip = useCallback(() => {
+    cancelHide();
+    setActiveIndex(null);
+  }, [cancelHide]);
+
+  // The pointer left a point or the tooltip: hide after a short delay, unless
+  // it comes back to either of them or the point still has keyboard focus
+  const scheduleHide = useCallback(() => {
+    cancelHide();
+    hideTimer.current = setTimeout(() => {
+      hideTimer.current = null;
+      setActiveIndex((current) => {
+        if (current === null) return null;
+        const node = pointRefs.current[current];
+        return node && node === document.activeElement ? current : null;
+      });
+    }, TOOLTIP_HIDE_DELAY);
+  }, [cancelHide]);
+
+  useEffect(() => cancelHide, [cancelHide]);
+
+  // Escape dismisses the tooltip, whether it was opened by focus or by hover
+  // (WCAG 1.4.13)
+  useEffect(() => {
+    if (activeIndex === null) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape" || event.key === "Esc") hideTooltip();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [activeIndex, hideTooltip]);
 
   const moveFocus = (next) => {
     const target = (next + count) % count;
@@ -152,9 +261,6 @@ const RadarChart = forwardRef(function RadarChart(
         event.preventDefault();
         moveFocus(count - 1);
         break;
-      case "Escape":
-        hideTooltip();
-        break;
       default:
     }
   };
@@ -163,23 +269,38 @@ const RadarChart = forwardRef(function RadarChart(
     .filter(Boolean)
     .join(" ");
 
-  // Table labels: a custom link component (e.g. React Router Link) or a plain <a>
+  // Href of an item, optionally resolved by the app (e.g. router basename)
+  const hrefFor = (item) =>
+    (resolveHref ? resolveHref(item) : item.href) || undefined;
+
+  // Table labels: a custom link component (e.g. React Router Link) or a plain <a>.
+  // Links of a visually hidden table stay out of the Tab order (WCAG 2.4.3).
   const LinkComponent = linkComponent;
+  const tableLinkTabIndex = mode === "sr-only" ? -1 : undefined;
   const renderTableLabel = (item) => {
-    if (!item.href) return item.label;
+    const href = hrefFor(item);
+    if (!href) return item.label;
     if (LinkComponent) {
       return (
-        <LinkComponent to={item.href} href={item.href}>
+        <LinkComponent
+          to={item.href ?? href}
+          href={href}
+          tabIndex={tableLinkTabIndex}
+        >
           {item.label}
         </LinkComponent>
       );
     }
-    return <a href={item.href}>{item.label}</a>;
+    return (
+      <a href={href} tabIndex={tableLinkTabIndex}>
+        {item.label}
+      </a>
+    );
   };
 
   // SVG points are native <a>; onItemNavigate lets the app route client-side
   const handlePointClick = (event, item) => {
-    if (!onItemNavigate || !item.href) return;
+    if (!onItemNavigate || !hrefFor(item)) return;
     if (
       event.defaultPrevented ||
       event.button !== 0 ||
@@ -194,34 +315,51 @@ const RadarChart = forwardRef(function RadarChart(
     onItemNavigate(item, event);
   };
 
+  const scaleText =
+    typeof scaleLabel === "function" ? scaleLabel(min, max) : scaleLabel;
+  const captionContent = [captionText, scaleText].filter(Boolean).join(". ");
+  const collapsed = mode === "collapsible" && !tableExpanded;
+
   const table = (
-    <table
+    <div
+      id={tableId}
       className={
-        showTable || !canDraw
-          ? "radar-chart__table"
-          : "radar-chart__table radar-chart__sr-only"
+        mode === "sr-only"
+          ? "radar-chart__table-wrapper radar-chart__sr-only"
+          : "radar-chart__table-wrapper"
       }
+      hidden={collapsed || undefined}
     >
-      <caption>
-        {captionText}
-        {captionText ? ". " : ""}
-        {scaleLabel(min, max)}
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">{labelHeader}</th>
-          <th scope="col">{valueHeader}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {items.map((item, i) => (
-          <tr key={item.key ?? `${item.label}-${i}`}>
-            <th scope="row">{renderTableLabel(item)}</th>
-            <td>{display(item.value)}</td>
+      <table className="radar-chart__table">
+        {captionContent && <caption>{captionContent}</caption>}
+        <thead>
+          <tr>
+            <th scope="col">{labelHeader}</th>
+            <th scope="col">{valueHeader}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {items.map((item, i) => (
+            <tr key={item.key ?? `${item.label}-${i}`}>
+              <th scope="row">{renderTableLabel(item)}</th>
+              <td>{display(item.value)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  const tableToggle = mode === "collapsible" && (
+    <button
+      type="button"
+      className="radar-chart__table-toggle"
+      aria-expanded={tableExpanded}
+      aria-controls={tableId}
+      onClick={() => setTableExpanded((v) => !v)}
+    >
+      {tableExpanded ? hideTableLabel : showTableLabel}
+    </button>
   );
 
   const active = activeIndex !== null ? items[activeIndex] : null;
@@ -263,11 +401,12 @@ const RadarChart = forwardRef(function RadarChart(
           </p>
 
           <div className="radar-chart__canvas" style={{ maxWidth: WIDTH }}>
+            {/* No name of its own: the figure already carries the title */}
             <svg
+              ref={svgRef}
               className="radar-chart__svg"
               viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
               role="group"
-              aria-labelledby={captionText ? titleId : undefined}
               aria-describedby={hintId}
               focusable="false"
             >
@@ -352,14 +491,13 @@ const RadarChart = forwardRef(function RadarChart(
               <g className="radar-chart__points">
                 {items.map((item, i) => {
                   const p = points[i];
-                  const name = `${item.label}: ${display(item.value)}`;
-                  const isActive = activeIndex === i;
-                  const tooltipId = `${id}-tooltip`;
+                  const href = hrefFor(item);
                   const common = {
                     className: "radar-chart__point",
                     tabIndex: i === focusIndex ? 0 : -1,
-                    "aria-label": name,
-                    "aria-describedby": isActive ? tooltipId : undefined,
+                    // The name already holds label and value; the tooltip shows
+                    // the same text, so it is not linked as a description
+                    "aria-label": `${item.label}: ${display(item.value)}`,
                     ref: (node) => {
                       pointRefs.current[i] = node;
                     },
@@ -369,21 +507,21 @@ const RadarChart = forwardRef(function RadarChart(
                     },
                     onBlur: hideTooltip,
                     onMouseEnter: () => showTooltip(i),
-                    onMouseLeave: hideTooltip,
+                    onMouseLeave: scheduleHide,
                     onKeyDown: (e) => handleKeyDown(e, i),
                   };
                   const content = (
                     <>
-                      {/* 24x24 px minimum target (WCAG 2.5.8) */}
-                      <circle className="radar-chart__hit" cx={p.x} cy={p.y} r={12} />
-                      <circle className="radar-chart__focus-ring" cx={p.x} cy={p.y} r={9} />
-                      <circle className="radar-chart__dot" cx={p.x} cy={p.y} r={5} />
+                      {/* At least 24x24 CSS px target at any width (WCAG 2.5.8) */}
+                      <circle className="radar-chart__hit" cx={p.x} cy={p.y} r={hitR} />
+                      <circle className="radar-chart__focus-ring" cx={p.x} cy={p.y} r={ringR} />
+                      <circle className="radar-chart__dot" cx={p.x} cy={p.y} r={dotR} />
                     </>
                   );
-                  return item.href ? (
+                  return href ? (
                     <a
                       key={item.key ?? `point-${i}`}
-                      href={item.href}
+                      href={href}
                       onClick={(e) => handlePointClick(e, item)}
                       {...common}
                     >
@@ -399,10 +537,15 @@ const RadarChart = forwardRef(function RadarChart(
             </svg>
 
             {active && activePoint && (
+              // Same text as the point's accessible name: hidden from assistive
+              // technology so it is not read twice
               <div
-                id={`${id}-tooltip`}
+                id={tooltipId}
                 role="tooltip"
+                aria-hidden="true"
                 className="radar-chart__tooltip"
+                onMouseEnter={cancelHide}
+                onMouseLeave={scheduleHide}
                 style={{
                   left: `${(activePoint.x / WIDTH) * 100}%`,
                   top: `${(activePoint.y / HEIGHT) * 100}%`,
@@ -416,6 +559,7 @@ const RadarChart = forwardRef(function RadarChart(
             )}
           </div>
 
+          {tableToggle}
           {table}
         </>
       )}
@@ -455,20 +599,39 @@ RadarChart.propTypes = {
   maxVisibleLabels: PropTypes.number,
   /** Maximum characters of an axis label before it is shortened with an ellipsis */
   labelMaxLength: PropTypes.number,
-  /** Show the alternative table visibly (it is always present for screen readers) */
+  /** Legacy shortcut for `tableMode="visible"`. Ignored when `tableMode` is set. */
   showTable: PropTypes.bool,
+  /**
+   * How the alternative table is shown:
+   * "sr-only" (visually hidden, read by screen readers, links out of the Tab order),
+   * "visible" (always shown) or "collapsible" (behind a show/hide button).
+   * Default: "visible" when `showTable`, otherwise "collapsible" above
+   * `maxVisibleLabels` items and "sr-only" up to that. With fewer than 3 items
+   * the table is always visible.
+   */
+  tableMode: PropTypes.oneOf(RADAR_TABLE_MODES),
+  /** Button text while the collapsible table is hidden */
+  showTableLabel: PropTypes.string,
+  /** Button text while the collapsible table is shown */
+  hideTableLabel: PropTypes.string,
+  /** Initial state of the collapsible table */
+  defaultTableExpanded: PropTypes.bool,
   /** Screen-reader instruction for keyboard navigation between points */
   keyboardHint: PropTypes.string,
   /** Text shown for items whose value is not a finite number */
   noValueText: PropTypes.string,
-  /** Builds the scale description added to the table caption: (min, max) => string */
-  scaleLabel: PropTypes.func,
+  /**
+   * Scale description added to the table caption after the title:
+   * (min, max) => string, or a string. Pass null or "" to omit it, for example
+   * when the title already mentions the scale.
+   */
+  scaleLabel: PropTypes.oneOfType([PropTypes.func, PropTypes.string]),
   /** Formats a value for tooltip, accessible name and table: (value) => string */
   formatValue: PropTypes.func,
   /**
    * Component used for links in the alternative table (e.g. React Router `Link`).
-   * Receives `to` and `href` (both the item's href) and `children`.
-   * Default: a native <a href>.
+   * Receives `to` (the raw `item.href`), `href` (the resolved href), `tabIndex`
+   * and `children`. Default: a native <a href>.
    */
   linkComponent: PropTypes.elementType,
   /**
@@ -478,6 +641,13 @@ RadarChart.propTypes = {
    * (Ctrl, Shift, middle button) keep the native behaviour.
    */
   onItemNavigate: PropTypes.func,
+  /**
+   * Builds the href of the SVG points and of the table links: (item) => string.
+   * Use it to add the router basename, so that native <a> (points, Ctrl+click,
+   * open in new tab) get the full path. Default: `item.href`. A falsy result
+   * renders the item without a link.
+   */
+  resolveHref: PropTypes.func,
   /** Extra class names for the root <figure> */
   className: PropTypes.string,
 };
