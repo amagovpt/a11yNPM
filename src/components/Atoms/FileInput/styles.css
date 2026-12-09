@@ -1,0 +1,177 @@
+/*
+ * FileInput
+ * Contrast (checked against the surface colour):
+ *   light, surface #FFFFFF: label #333333 12.63:1, hint #5C5C5C 6.69:1,
+ *     error #A62831 7.07:1, border/focus #333399 10.12:1,
+ *     button text #FFFFFF on #333399 10.12:1
+ *   dark, surface #2D3241: label #FFFFFF 12.77:1, hint #D6D6D6 8.79:1,
+ *     error #EBAAB0 6.64:1, border #B6DCF6 8.85:1, focus #FAD763 9.10:1,
+ *     button text #1F1F1F on #B6DCF6 11.43:1
+ * Override --file-input-surface when the field sits on another background.
+ */
+.ama.file-input {
+  --file-input-surface: var(--ama-color-background-white, #ffffff);
+  --file-input-text: var(--ama-color-text-gray, #333333);
+  --file-input-hint: var(--ama-color-grey-600, #5c5c5c);
+  --file-input-border: var(--ama-color-brand-primary, #333399);
+  --file-input-button-bg: var(--ama-color-brand-primary, #333399);
+  --file-input-button-text: var(--ama-color-background-white, #ffffff);
+  --file-input-error: var(--ama-color-red-600, #a62831);
+  --file-input-focus: var(--ama-color-brand-primary, #333399);
+  --file-input-disabled: var(--ama-color-grey-500, #707070);
+
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 20px;
+  font-family: var(--font-lato, "Lato", sans-serif);
+  color: var(--file-input-text);
+}
+
+.ama.file-input.dark {
+  --file-input-surface: var(--ama-color-background-dark-lighter, #2d3241);
+  --file-input-text: #ffffff;
+  --file-input-hint: var(--ama-color-grey-50, #d6d6d6);
+  --file-input-border: var(--ama-color-text-blue, #b6dcf6);
+  --file-input-button-bg: var(--ama-color-text-blue, #b6dcf6);
+  --file-input-button-text: var(--ama-color-grey-800, #1f1f1f);
+  --file-input-error: var(--ama-color-red-200, #ebaab0);
+  --file-input-focus: var(--ama-color-yellow-300, #fad763);
+  --file-input-disabled: var(--ama-color-grey-300, #939393);
+}
+
+.ama.file-input .file-input__label {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--file-input-text);
+  margin: 0;
+}
+
+.ama.file-input .file-input__hint {
+  font-size: 0.875rem;
+  color: var(--file-input-hint);
+  margin: 0;
+}
+
+.ama.file-input .file-input__control {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 4px;
+  padding: 4px 12px 4px 4px;
+  border: 2px solid var(--file-input-border);
+  border-radius: 25px;
+  background-color: transparent;
+  color: var(--file-input-text);
+  font-family: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.ama.file-input .file-input__control::file-selector-button {
+  min-height: 36px;
+  margin-right: 12px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 25px;
+  background-color: var(--file-input-button-bg);
+  color: var(--file-input-button-text);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ama.file-input .file-input__control:hover:not(:disabled)::file-selector-button {
+  text-decoration: underline;
+}
+
+.ama.file-input .file-input__control:focus {
+  outline: none;
+}
+
+.ama.file-input .file-input__control:focus-visible {
+  outline: 3px solid var(--file-input-focus);
+  outline-offset: 2px;
+}
+
+.ama.file-input.is-invalid .file-input__control {
+  border-color: var(--file-input-error);
+  border-width: 3px;
+}
+
+.ama.file-input.is-disabled .file-input__label,
+.ama.file-input.is-disabled .file-input__hint {
+  color: var(--file-input-disabled);
+}
+
+.ama.file-input .file-input__control:disabled {
+  border-color: var(--file-input-disabled);
+  color: var(--file-input-disabled);
+  cursor: not-allowed;
+}
+
+.ama.file-input .file-input__control:disabled::file-selector-button {
+  background-color: var(--file-input-disabled);
+  color: var(--file-input-surface);
+  cursor: not-allowed;
+}
+
+.ama.file-input .file-input__error {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--file-input-error);
+}
+
+.ama.file-input .file-input__error:empty {
+  display: none;
+}
+
+.ama.file-input .file-input__files {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.ama.file-input .file-input__files-label {
+  font-size: 0.875rem;
+  font-weight: 700;
+  margin: 0 0 4px;
+}
+
+.ama.file-input .file-input__list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.ama.file-input .file-input__file {
+  overflow-wrap: anywhere;
+}
+
+.ama.file-input .file-input__file-size {
+  color: var(--file-input-hint);
+}
+
+/* Visually hidden, read by screen readers */
+.ama.file-input .file-input__sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+@media (forced-colors: active) {
+  .ama.file-input .file-input__control,
+  .ama.file-input .file-input__control::file-selector-button {
+    border: 2px solid ButtonText;
+  }
+
+  .ama.file-input .file-input__control:focus-visible {
+    outline-color: Highlight;
+  }
+}

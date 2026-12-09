@@ -1,0 +1,78 @@
+import { Meta, Canvas, Controls } from "@storybook/blocks";
+import * as FileInputStories from "./FileInput.stories";
+
+<Meta of={FileInputStories} name="Guia" />
+
+# FileInput
+
+Campo para escolher um ou vários ficheiros. Usa o `<input type="file">` nativo, que já abre o seletor de ficheiros com o teclado e é anunciado pelos leitores de ecrã, e acrescenta etiqueta visível, texto de ajuda, mensagem de erro e a lista dos ficheiros escolhidos.
+
+<Canvas of={FileInputStories.ComAjuda} />
+
+## Quando usar
+
+- Para carregar ficheiros do computador do utilizador, por exemplo relatórios JSON da extensão AccessMonitor ou um sitemap XML.
+- Quando é preciso mostrar ao utilizador que ficheiros escolheu antes de submeter.
+
+## Quando não usar
+
+- Para escrever um endereço de um ficheiro remoto: use `Input` com `type="url"`.
+- Para carregar imagens com pré-visualização ou edição: este componente só lista nomes e tamanhos.
+
+## Exemplo
+
+```jsx
+import { FileInput } from "@a12e/accessmonitor-ds";
+
+const MAX_SIZE = 15 * 1024 * 1024;
+const [files, setFiles] = useState([]);
+const [error, setError] = useState("");
+
+<FileInput
+  id="extension-reports"
+  name="reports"
+  label={t("reports.label")}
+  hint={t("reports.hint")}
+  selectedFilesLabel={t("reports.selected")}
+  selectionStatus={(chosen) => t("reports.status", { count: chosen.length, names: chosen.map((f) => f.name).join(", ") })}
+  accept=".json,application/json"
+  multiple
+  required
+  darkTheme={theme}
+  files={files}
+  error={error}
+  onChange={(chosen) => {
+    const tooBig = chosen.filter((f) => f.size > MAX_SIZE);
+    if (tooBig.length) {
+      setFiles([]);
+      setError(t("reports.tooBig", { names: tooBig.map((f) => f.name).join(", ") }));
+    } else {
+      setFiles(chosen);
+      setError("");
+    }
+  }}
+/>
+```
+
+<Controls of={FileInputStories.ComAjuda} />
+
+## Comportamento
+
+- `onChange(files, event)` recebe um array de `File` (vazio se o utilizador limpar a escolha) e o evento nativo.
+- Sem `files`, o componente guarda a lista internamente. Com `files`, a lista mostrada é a da aplicação; passar um novo `[]` limpa também o input nativo, por exemplo depois de rejeitar ficheiros ou de os enviar.
+- `accept` filtra o seletor do sistema, mas o utilizador pode escolher outro tipo. Validar tipo e tamanho é trabalho da aplicação, que devolve o resultado em `error`.
+- `formatFileSize(bytes)` define o tamanho mostrado ao lado de cada ficheiro (por omissão `B`, `KB`, `MB`). Devolva `""` para o esconder.
+- `className` vai para o elemento raiz; as restantes props (`name`, `form`, `data-*`, `aria-*`) vão para o `<input>`. A `ref` aponta para o `<input>`.
+
+## Acessibilidade
+
+- A etiqueta `label` está ligada ao input por `for`/`id`. Sem `id`, é gerado um.
+- `hint` e `error` ficam ligados por `aria-describedby`, por esta ordem, juntando qualquer `aria-describedby` recebido. Com `error`, o input tem `aria-invalid="true"` e borda mais grossa, para o erro não depender só da cor.
+- O contentor do erro está sempre presente com `aria-live="polite"`, para um erro que aparece depois de escolher ficheiros ser anunciado sem mover o foco.
+- Depois de cada escolha, uma região `role="status"` anuncia `selectionStatus(files)` (por omissão, os nomes separados por vírgulas). A lista visível tem como nome acessível `selectedFilesLabel`.
+- `required` usa o atributo nativo; o asterisco visual (`requiredIndicator`) está escondido dos leitores de ecrã para não ser lido duas vezes.
+- Teclado: `Tab` chega ao input e `Enter` ou `Espaço` abrem o seletor de ficheiros do sistema. Desativado, sai da ordem de `Tab`.
+- Foco visível com contorno de 3 px afastado do campo: `#333399` sobre branco (10.12:1) e `#FAD763` sobre `#2D3241` (9.10:1). Altura mínima de 48 px.
+- Contraste medido com os tokens do tema: texto acima de 6.6:1 e borda acima de 8.8:1 nos dois temas. Se o campo estiver sobre outra cor, defina `--file-input-surface` no elemento pai.
+- Nomes de ficheiro longos quebram linha, sem deslocamento horizontal a 320 px.
+- Todo o texto chega por props, para tradução nas aplicações. O texto do botão nativo ("Escolher ficheiros") vem do navegador, na língua configurada no navegador.
