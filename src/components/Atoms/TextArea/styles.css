@@ -48,3 +48,14 @@
 .ama.field.dark textarea::placeholder {
   color: var(--ama-color-text-blue)
 }
+
+/* Error in the dark theme: #EBAAB0 on #2D3241 6.64:1 and on #21242C 8.06:1
+   (red-500 was 2.41:1, below WCAG 1.4.3 and 1.4.11) */
+.ama.field.dark .form-control.is-invalid {
+  border-color: var(--ama-color-red-200) !important;
+}
+
+.ama.field.dark .invalid-feedback {
+  color: var(--ama-color-red-200);
+  overflow-wrap: anywhere;
+}
