@@ -213,6 +213,8 @@ export const ValidacaoNaAplicacao = {
     await expect(input).toHaveAccessibleDescription(
       "Ficheiros JSON, até 15 MB cada. Ficheiro acima de 15 MB: grande.json."
     );
+    // The rejected file is never announced as chosen
+    await expect(canvas.getByRole("status").textContent).toBe("");
     // Controlled empty list: no file list and the native input is cleared
     await expect(canvas.queryByRole("list")).toBeNull();
     await expect(input.files).toHaveLength(0);
@@ -220,6 +222,9 @@ export const ValidacaoNaAplicacao = {
     await userEvent.upload(input, [makeFile("valido.json", 1024)]);
     await waitFor(() => expect(input).not.toHaveAttribute("aria-invalid"));
     await expect(input).toHaveAccessibleDescription("Ficheiros JSON, até 15 MB cada.");
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent("1 ficheiro escolhido: valido.json")
+    );
     await expect(within(canvas.getByRole("list")).getByRole("listitem")).toHaveTextContent("valido.json");
   },
 };

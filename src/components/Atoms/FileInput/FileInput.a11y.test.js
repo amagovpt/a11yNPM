@@ -189,7 +189,7 @@ describe("FileInput a11y: mensagens de estado (4.1.3)", () => {
     expect(e.take()).toEqual([]);
   });
 
-  defeito(
+  it(
     "um ficheiro recusado pela aplicação não é anunciado como escolhido ao mesmo tempo que o erro",
     () => {
       render(<Validated />);
@@ -197,13 +197,12 @@ describe("FileInput a11y: mensagens de estado (4.1.3)", () => {
       choose([makeFile("grande.json", 16 * 1024 * 1024)]);
       expect(errorRegion().textContent).toMatch(/grande\.json/);
       expect(status().textContent).toBe("");
-      // Hoje há um commit em que o role=status diz "1 ficheiro(s) escolhido(s): grande.json"
-      // ao mesmo tempo que o erro aparece; o useEffect só o limpa depois.
+      // Em modo controlado o role=status só reflete files depois de a aplicação o mudar.
       expect(s.take()).toEqual([]);
     }
   );
 
-  defeito("o mesmo erro numa segunda tentativa volta a ser anunciado", () => {
+  it("o mesmo erro numa segunda tentativa volta a ser anunciado", () => {
     render(<Validated />);
     choose([makeFile("grande.json", 16 * 1024 * 1024)]);
     const e = recordLiveText(errorRegion());
@@ -309,6 +308,20 @@ describe("FileInput a11y: regras CSS de foco, forced-colors e reflow (2.4.7, 1.4
     expect(fc).toMatch(/outline-color:\s*Highlight/);
   });
 
+  it("em forced-colors o estado desativado usa GrayText no label, na dica, no campo e no botão", () => {
+    const fc = css.slice(css.indexOf("@media (forced-colors: active)"));
+    const rule = (sel) => {
+      const i = fc.indexOf(sel);
+      expect(i).toBeGreaterThan(-1);
+      return fc.slice(fc.indexOf("{", i), fc.indexOf("}", i));
+    };
+    expect(rule(".ama.file-input.is-disabled .file-input__label")).toMatch(/color:\s*GrayText/);
+    expect(rule(".ama.file-input.is-disabled .file-input__hint")).toMatch(/color:\s*GrayText/);
+    const control = rule(".ama.file-input .file-input__control:disabled::file-selector-button");
+    expect(control).toMatch(/border-color:\s*GrayText/);
+    expect(control).toMatch(/(^|[^-])color:\s*GrayText/);
+  });
+
   it("o campo ocupa no máximo a largura do contentor e os nomes dos ficheiros quebram", () => {
     const control = block(".ama.file-input .file-input__control");
     expect(control).toMatch(/box-sizing:\s*border-box/);
@@ -316,7 +329,7 @@ describe("FileInput a11y: regras CSS de foco, forced-colors e reflow (2.4.7, 1.4
     expect(block(".ama.file-input .file-input__file")).toMatch(/overflow-wrap:\s*anywhere/);
   });
 
-  defeito("label, dica e erro também quebram palavras longas (URL ou nome de ficheiro na mensagem)", () => {
+  it("label, dica e erro também quebram palavras longas (URL ou nome de ficheiro na mensagem)", () => {
     // O erro da aplicação inclui o nome do ficheiro ("Ficheiro acima de 15 MB: <nome>.json").
     // Num contentor flex em coluna com align-items:flex-start, sem overflow-wrap, uma palavra
     // sem quebras alarga o item para lá dos 320 px.

@@ -80,21 +80,40 @@ const FileInput = forwardRef(function FileInput(
     [ref]
   );
 
+  // Controlled mode: the status reflects `files` only after the app updates
+  // it, so a selection the app rejects is never announced as chosen.
+  const pendingAnnounce = useRef(false);
+  const selectionStatusRef = useRef(selectionStatus);
+  selectionStatusRef.current = selectionStatus;
+
+  // Each user selection remounts the error text, so the same error shown
+  // again after a new attempt is announced again by the live region.
+  const [attempt, setAttempt] = useState(0);
+
   // A controlled empty list (a new [] each time, e.g. after rejecting the
   // files) clears the native input, so the browser stops showing the old
   // name and the same file can be chosen again.
   const controlledCount = isControlled ? currentFiles.length : -1;
   useEffect(() => {
-    if (controlledCount === 0 && inputRef.current) {
-      inputRef.current.value = "";
+    if (controlledCount < 0) return;
+    if (controlledCount === 0) {
+      if (inputRef.current) inputRef.current.value = "";
       setStatus("");
+    } else if (pendingAnnounce.current) {
+      setStatus(selectionStatusRef.current(toArray(files)));
     }
+    pendingAnnounce.current = false;
   }, [files, controlledCount]);
 
   const handleChange = (event) => {
     const chosen = toArray(event.target.files);
-    if (!isControlled) setInternalFiles(chosen);
-    setStatus(chosen.length > 0 ? selectionStatus(chosen) : "");
+    setAttempt((n) => n + 1);
+    if (isControlled) {
+      pendingAnnounce.current = true;
+    } else {
+      setInternalFiles(chosen);
+      setStatus(chosen.length > 0 ? selectionStatus(chosen) : "");
+    }
     if (onChange) onChange(chosen, event);
   };
 
@@ -149,7 +168,7 @@ const FileInput = forwardRef(function FileInput(
 
       {/* Always rendered, so a new error is announced when it appears */}
       <div id={errorId} className="file-input__error" aria-live="polite">
-        {error || null}
+        {error ? <span key={attempt}>{error}</span> : null}
       </div>
 
       {currentFiles.length > 0 ? (

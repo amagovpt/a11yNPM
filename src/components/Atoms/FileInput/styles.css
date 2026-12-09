@@ -46,12 +46,16 @@
   font-weight: 700;
   color: var(--file-input-text);
   margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .ama.file-input .file-input__hint {
   font-size: 0.875rem;
   color: var(--file-input-hint);
   margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .ama.file-input .file-input__control {
@@ -122,6 +126,8 @@
   font-size: 1rem;
   font-weight: 700;
   color: var(--file-input-error);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .ama.file-input .file-input__error:empty {
@@ -173,5 +179,17 @@
 
   .ama.file-input .file-input__control:focus-visible {
     outline-color: Highlight;
+  }
+
+  .ama.file-input.is-disabled .file-input__label,
+  .ama.file-input.is-disabled .file-input__hint,
+  .ama.file-input .file-input__control:disabled {
+    color: GrayText;
+  }
+
+  .ama.file-input .file-input__control:disabled,
+  .ama.file-input .file-input__control:disabled::file-selector-button {
+    border-color: GrayText;
+    color: GrayText;
   }
 }
