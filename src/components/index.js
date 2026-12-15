@@ -13,6 +13,7 @@ export * from "./Atoms/Loading";
 export * from "./Atoms/Input";
 export * from "./Atoms/InputSearch";
 export * from "./Atoms/TextArea";
+export * from "./Atoms/FileInput";
 export * from "./Atoms/RadioGroup";
 export * from "./Atoms/CheckGroup";
 export * from "./Atoms/Select";

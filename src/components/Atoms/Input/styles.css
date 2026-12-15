@@ -64,6 +64,32 @@
   border: 0px;
 }
 
+/* Touch target of at least 24x24 px (WCAG 2.5.8). The button is already 42px high. */
+.ama.field button.show_pass {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+/* No border in any state, so the button keeps its size and position on hover and focus
+   (the secondary button borders made it 4px wider on hover and 6px wider on focus).
+   The focus ring is an outline. Light theme: #333399 on #FFFFFF is 10.12:1 (WCAG 2.4.7, 1.4.11). */
+.ama.field button.show_pass,
+.ama.field button.show_pass:hover,
+.ama.field button.show_pass:focus,
+.ama.field.dark button.show_pass:focus {
+  border: 0 !important;
+}
+
+.ama.field button.show_pass:focus-visible {
+  outline: 3px solid var(--ama-color-brand-primary);
+  outline-offset: 2px;
+}
+
+/* Dark theme: #F9CE41 on #2D3241 is 8.47:1 and on #21242C 10.29:1 */
+.ama.field.dark button.show_pass:focus-visible {
+  outline-color: var(--ama-color-yellow-400);
+}
+
 .ama button.show_pass:hover {
   background-color: var(--ama-color-brand-primary);
   color: var(--ama-color-background-white);
@@ -99,4 +125,22 @@
 
 .ama.field.dark button:focus {
   border: 3px solid var(--ama-color-yellow-400) !important;
+}
+
+/* Error in the dark theme: #EBAAB0 on #2D3241 6.64:1 and on #21242C 8.06:1
+   (red-500 was 2.41:1, below WCAG 1.4.3 and 1.4.11) */
+.ama.field.dark .form-control.is-invalid,
+.ama.fieldUpload.dark .form-control.is-invalid {
+  border-color: var(--ama-color-red-200) !important;
+}
+
+.ama.field.dark .invalid-feedback,
+.ama.fieldUpload.dark .invalid-feedback {
+  color: var(--ama-color-red-200);
+}
+
+/* Error text from the app may hold long words (URLs, file names) */
+.ama.field .invalid-feedback,
+.ama.fieldUpload .invalid-feedback {
+  overflow-wrap: anywhere;
 }
