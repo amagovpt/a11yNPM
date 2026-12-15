@@ -138,3 +138,200 @@ describe("Input a11y: mensagem de erro anunciada (4.1.3)", () => {
     expect(seen.take()).toEqual(["Indique o nome da equipa."]);
   });
 });
+
+describe("Input a11y: botão mostrar/esconder palavra-passe (4.1.2, 2.1.1, 1.1.1, 2.4.3)", () => {
+  const passProps = {
+    id: "pass",
+    label: "Palavra-passe",
+    type: "password",
+    showPassTextAria: "Mostrar palavra-passe",
+    hidePassTextAria: "Esconder palavra-passe",
+  };
+  const toggle = () => container.querySelector("button.show_pass");
+  const icon = () => toggle().querySelector("i");
+  const pointerClick = (el) => {
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, detail: 1 });
+    act(() => el.dispatchEvent(down));
+    act(() => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, detail: 1 })));
+    return down;
+  };
+  // Enter e Espaço num <button> disparam click com detail 0
+  const keyboardClick = (el) =>
+    act(() => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 })));
+  const nextTick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+  it('é um <button type="button"> com aria-controls para o campo e sem aria-pressed', () => {
+    render(<Input {...passProps} />);
+    expect(toggle().tagName).toBe("BUTTON");
+    expect(toggle().getAttribute("type")).toBe("button");
+    expect(toggle().getAttribute("aria-controls")).toBe("pass");
+    expect(toggle().hasAttribute("aria-pressed")).toBe(false);
+  });
+
+  it("aria-controls aponta para o id gerado quando não há id", () => {
+    const { id, ...noId } = passProps;
+    render(<Input {...noId} />);
+    expect(toggle().getAttribute("aria-controls")).toBe(field().id);
+  });
+
+  it("o nome acessível e o ícone alternam com o estado, ícones do mesmo estilo e escondidos", () => {
+    render(<Input {...passProps} />);
+    expect(computeAccessibleName(toggle())).toBe("Mostrar palavra-passe");
+    expect(field().type).toBe("password");
+    expect(icon().className).toContain("icon-AMA-Mostrar-Line");
+    expect(icon().getAttribute("aria-hidden")).toBe("true");
+
+    keyboardClick(toggle());
+    expect(computeAccessibleName(toggle())).toBe("Esconder palavra-passe");
+    expect(field().type).toBe("text");
+    expect(icon().className).toContain("icon-AMA-Esconder-Line");
+    expect(icon().getAttribute("aria-hidden")).toBe("true");
+
+    keyboardClick(toggle());
+    expect(field().type).toBe("password");
+  });
+
+  it("ativar o botão nunca submete o formulário", () => {
+    const onSubmit = jest.fn((e) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <Input {...passProps} />
+        <button type="submit">Entrar</button>
+      </form>
+    );
+    pointerClick(toggle());
+    keyboardClick(toggle());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("com rato ou toque, o foco fica no campo e a seleção mantém-se", () => {
+    render(<Input {...passProps} defaultValue="segredo123" />);
+    act(() => field().focus());
+    field().setSelectionRange(2, 5);
+    const down = pointerClick(toggle());
+    expect(down.defaultPrevented).toBe(true);
+    expect(field().type).toBe("text");
+    expect(document.activeElement).toBe(field());
+    expect([field().selectionStart, field().selectionEnd]).toEqual([2, 5]);
+  });
+
+  it("com teclado, o foco fica no botão e o cursor é reposto ao voltar ao campo", async () => {
+    render(<Input {...passProps} defaultValue="segredo123" />);
+    act(() => field().focus());
+    field().setSelectionRange(4, 4);
+    act(() => toggle().focus());
+    keyboardClick(toggle());
+    expect(document.activeElement).toBe(toggle());
+    expect(field().type).toBe("text");
+
+    // Simula um browser que seleciona tudo ao entrar no campo com Tab
+    act(() => field().focus());
+    field().setSelectionRange(0, field().value.length);
+    await nextTick();
+    expect([field().selectionStart, field().selectionEnd]).toEqual([4, 4]);
+  });
+
+  it("um clique dentro do campo não é sobreposto pela reposição do cursor", async () => {
+    render(<Input {...passProps} defaultValue="segredo123" />);
+    act(() => field().focus());
+    field().setSelectionRange(4, 4);
+    act(() => toggle().focus());
+    keyboardClick(toggle());
+    act(() => field().dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    act(() => field().focus());
+    field().setSelectionRange(8, 8);
+    await nextTick();
+    expect([field().selectionStart, field().selectionEnd]).toEqual([8, 8]);
+  });
+
+  it("repassa ref, onFocus e onMouseDown recebidos", () => {
+    const ref = React.createRef();
+    const onFocus = jest.fn();
+    const onMouseDown = jest.fn();
+    render(<Input {...passProps} ref={ref} onFocus={onFocus} onMouseDown={onMouseDown} />);
+    expect(ref.current).toBe(field());
+    act(() => field().dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    act(() => field().focus());
+    expect(onMouseDown).toHaveBeenCalledTimes(1);
+    expect(onFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it("campo desativado desativa também o botão", () => {
+    render(<Input {...passProps} disabled />);
+    expect(toggle().disabled).toBe(true);
+  });
+
+  it("estado visível: sem violações axe", async () => {
+    render(<Input {...passProps} />);
+    keyboardClick(toggle());
+    expect(await runAxe()).toEqual([]);
+  });
+});
+
+describe("Input: aviso em desenvolvimento e limpeza do temporizador", () => {
+  const passProps = {
+    id: "pass",
+    label: "Palavra-passe",
+    type: "password",
+    showPassTextAria: "Mostrar palavra-passe",
+    hidePassTextAria: "Esconder palavra-passe",
+  };
+  let warn;
+  beforeEach(() => {
+    warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => warn.mockRestore());
+
+  it.each([
+    ["sem nenhum rótulo", { showPassTextAria: undefined, hidePassTextAria: undefined }],
+    ["sem hidePassTextAria", { hidePassTextAria: undefined }],
+    ["sem showPassTextAria", { showPassTextAria: "" }],
+  ])("avisa quando falta o nome do botão (%s), sem inventar texto", (_, missing) => {
+    render(<Input {...passProps} {...missing} />);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain("showPassTextAria and hidePassTextAria");
+    expect(warn.mock.calls[0][0]).toContain('"pass"');
+    const button = container.querySelector("button.show_pass");
+    // O nome é só o que a app passa (oculta: showPassTextAria); nenhum texto por omissão
+    const given = "showPassTextAria" in missing ? missing.showPassTextAria : passProps.showPassTextAria;
+    expect(computeAccessibleName(button)).toBe(given || "");
+  });
+
+  it("não avisa com os dois rótulos nem fora de type=password", () => {
+    render(<Input {...passProps} />);
+    render(<Input id="nome" label="Nome" type="text" />);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("não avisa em produção", () => {
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      render(<Input id="pass" label="Palavra-passe" type="password" />);
+    } finally {
+      process.env.NODE_ENV = previous;
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("desmontar com a reposição do cursor pendente cancela o setTimeout", () => {
+    jest.useFakeTimers();
+    try {
+      render(<Input {...passProps} defaultValue="segredo123" />);
+      const input = container.querySelector("input");
+      const button = container.querySelector("button.show_pass");
+      act(() => input.focus());
+      input.setSelectionRange(4, 4);
+      act(() => button.focus());
+      act(() => button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 })));
+      act(() => input.focus());
+      expect(jest.getTimerCount()).toBe(1);
+      act(() => root.unmount());
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+      // o afterEach volta a desmontar: recria uma raiz vazia
+      root = createRoot(container);
+    }
+  });
+});
